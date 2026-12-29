@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <title>スタッフチャット</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/client.js" type="module"></script>
+</head>
+<body>
+  <main id="auth" class="auth" hidden>
+    <form id="auth-form">
+      <h1>スタッフチャット</h1>
+      <p id="auth-lead"></p>
+      <label class="setup-only">初期設定コード<input name="code" autocomplete="off" autocapitalize="none"></label>
+      <label class="setup-only">名前<input name="name" autocomplete="name" maxlength="40"></label>
+      <label>ログインID<input name="loginId" autocomplete="username" autocapitalize="none" maxlength="40" required></label>
+      <label>パスワード<input name="password" type="password" required></label>
+      <p class="error" role="alert"></p>
+      <button class="primary" id="auth-submit"></button>
+    </form>
+  </main>
+
+  <div id="app" class="app" hidden>
+    <nav class="sidebar" aria-label="ルーム">
+      <header>
+        <h1>ルーム</h1>
+        <button id="new-room">ルームを作る</button>
+      </header>
+      <ul id="rooms"></ul>
+      <footer>
+        <span id="me"></span>
+        <button id="open-users" hidden>スタッフ管理</button>
+        <button id="open-password">パスワード変更</button>
+        <button id="logout">ログアウト</button>
+      </footer>
+    </nav>
+    <section class="chat" aria-label="メッセージ">
+      <header>
+        <button id="back" aria-label="ルーム一覧に戻る">←</button>
+        <h2 id="room-name"></h2>
+      </header>
+      <p id="offline" role="status" hidden>接続が切れました。再接続しています…</p>
+      <div id="scroll" tabindex="0">
+        <button id="older" hidden>以前のメッセージを表示</button>
+        <p id="empty" hidden></p>
+        <ol id="messages" aria-live="polite"></ol>
+      </div>
+      <p id="send-error" class="error" role="alert"></p>
+      <form id="composer">
+        <textarea id="body" rows="1" maxlength="4000" aria-label="メッセージ" placeholder="メッセージを入力"></textarea>
+        <button class="primary">送信</button>
+      </form>
+    </section>
+  </div>
+
+  <dialog id="room-dialog" aria-labelledby="room-title">
+    <form>
+      <h2 id="room-title">ルームを作る</h2>
+      <p>作ったルームは、スタッフ全員が見られます。</p>
+      <label>ルーム名<input name="name" maxlength="40" required></label>
+      <p class="error" role="alert"></p>
+      <div class="actions"><button type="button" data-close>キャンセル</button><button class="primary">作る</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="password-dialog" aria-labelledby="password-title">
+    <form>
+      <h2 id="password-title">パスワード変更</h2>
+      <label>現在のパスワード<input name="current" type="password" autocomplete="current-password" required></label>
+      <label>新しいパスワード(8文字以上)<input name="next" type="password" autocomplete="new-password" minlength="8" required></label>
+      <p class="error" role="alert"></p>
+      <div class="actions"><button type="button" data-close>キャンセル</button><button class="primary">変更する</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="reset-dialog" aria-labelledby="reset-title">
+    <form>
+      <h2 id="reset-title"></h2>
+      <p>設定すると、このスタッフは全端末でログアウトされます。</p>
+      <label>新しいパスワード(8文字以上)<input name="password" autocomplete="off" autocapitalize="none" minlength="8" required></label>
+      <p class="error" role="alert"></p>
+      <div class="actions"><button type="button" data-close>キャンセル</button><button class="primary">設定する</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="users-dialog" aria-labelledby="users-title">
+    <h2 id="users-title">スタッフ管理</h2>
+    <ul id="users"></ul>
+    <form>
+      <h3>スタッフを追加</h3>
+      <label>名前<input name="name" autocomplete="off" maxlength="40" required></label>
+      <label>ログインID(半角英数字)<input name="loginId" autocomplete="off" autocapitalize="none" maxlength="40" required></label>
+      <label>最初のパスワード(8文字以上)<input name="password" autocomplete="off" autocapitalize="none" minlength="8" required></label>
+      <p class="error" role="alert"></p>
+      <div class="actions"><button type="button" data-close>閉じる</button><button class="primary">追加する</button></div>
+    </form>
+  </dialog>
+</body>
+</html>
