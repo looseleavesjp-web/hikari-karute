@@ -1,5 +1,9 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { createApp } from '../app.js';
 
 let app, base, admin;
@@ -101,4 +105,36 @@ test('パスワード変更で他の端末だけログアウトされる', async
   assert.equal((await call('rooms', { cookie: pc })).status, 200);
   assert.equal((await call('rooms', { cookie: phone })).status, 401);
   assert.equal((await login('hana', 'password3')).status, 200);
+});
+
+test('公開時はCookieとHSTSでHTTPSを強制する', async () => {
+  const secure = createApp({ dbPath: ':memory:', secureCookie: true });
+  await new Promise((resolve) => secure.server.listen(0, '127.0.0.1', resolve));
+  const response = await fetch(`http://127.0.0.1:${secure.server.address().port}/api/setup`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ code: secure.setupCode, loginId: 'x', name: 'x', password: 'password9' }),
+  });
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('set-cookie'), /; Secure/);
+  assert.ok(response.headers.get('strict-transport-security'));
+  await secure.close();
+});
+
+test('バックアップから読み出せ、新しい7日分だけ残る', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'chat-backup-'));
+  try {
+    for (let day = 1; day <= 8; day++) writeFileSync(join(directory, `chat-2020-01-0${day}.db`), '');
+    await call('rooms/1/messages', { cookie: admin, data: { body: '控え' } });
+    app.backup(directory);
+    app.backup(directory);
+    const names = readdirSync(directory).sort();
+    assert.equal(names.length, 7);
+    assert.equal(names[0], 'chat-2020-01-03.db');
+    const copy = new DatabaseSync(join(directory, names.at(-1)), { readOnly: true });
+    assert.equal(copy.prepare('SELECT body FROM messages').get().body, '控え');
+    copy.close();
+  } finally {
+    rmSync(directory, { recursive: true });
+  }
 });

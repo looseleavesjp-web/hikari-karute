@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: hikari-staff-chat
+    runtime: node
+    # planを省略すると、ディスクを使える最小の有料プランになる
+    region: singapore # 日本に最も近い選択肢。作成後は変更できない
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/state
+    disk:
+      name: chat-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DB_PATH
+        value: /var/data/chat.db
+      - key: SECURE_COOKIE
+        value: "1"

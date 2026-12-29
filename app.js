@@ -1,6 +1,7 @@
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
+import { backupDatabase } from './backup.js';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 
@@ -121,7 +122,7 @@ export function createApp({ dbPath, secureCookie = false }) {
   db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now());
 
   const hasUsers = () => Boolean(db.prepare('SELECT 1 FROM users LIMIT 1').get());
-  let setupCode = hasUsers() ? null : randomBytes(4).toString('hex');
+  let setupCode = hasUsers() ? null : randomBytes(8).toString('hex');
   const dummyHash = hashPassword(randomBytes(16).toString('hex'));
   const failures = new Map();
   const streams = new Set();
@@ -194,11 +195,15 @@ export function createApp({ dbPath, secureCookie = false }) {
 
   async function setup(req, res) {
     const data = await readJson(req);
+    if (!setupCode) throw new HttpError(409, '初期設定は完了しています');
+    if (typeof data.code !== 'string' || data.code.trim() !== setupCode) {
+      throw new HttpError(403, '初期設定コードが違います');
+    }
     const loginId = newLoginId(data.loginId);
     const name = text(data.name, '名前', 40);
     const hash = await hashPassword(newPassword(data.password));
+    // 照合中に別の人が登録を終えた場合に備え、もう一度確かめる
     if (!setupCode) throw new HttpError(409, '初期設定は完了しています');
-    if (data.code !== setupCode) throw new HttpError(403, '初期設定コードが違います');
     const id = insertUser(loginId, name, hash, true);
     db.prepare('INSERT OR IGNORE INTO rooms (name) VALUES (?)').run('全体');
     setupCode = null;
@@ -212,7 +217,8 @@ export function createApp({ dbPath, secureCookie = false }) {
     const password = typeof data.password === 'string' ? data.password.slice(0, 200) : '';
     const now = Date.now();
     for (const [key, entry] of failures) if (entry.until <= now) failures.delete(key);
-    const key = `${req.socket.remoteAddress}|${loginId}`;
+    // 公開サーバーでは接続元IPが中継サーバーのものになり、ヘッダーは偽装できるため、IDごとに数える
+    const key = loginId;
     const entry = failures.get(key) || { count: 0, until: now + LOCK_MS };
     if (entry.count >= MAX_FAILURES) {
       throw new HttpError(429, 'ログインに続けて失敗しました。5分ほど待ってからお試しください');
@@ -360,6 +366,7 @@ export function createApp({ dbPath, secureCookie = false }) {
   const server = http.createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
+    if (secureCookie) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
     res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'");
     try {
       const url = new URL(req.url, 'http://localhost');
@@ -385,6 +392,7 @@ export function createApp({ dbPath, secureCookie = false }) {
   return {
     server,
     setupCode,
+    backup: (directory) => backupDatabase(db, directory),
     async close() {
       clearInterval(heartbeat);
       for (const { res } of streams) res.end();
